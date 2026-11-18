@@ -14,6 +14,7 @@ import { resolveHumanDelayConfig } from "openclaw/plugin-sdk/agent-runtime";
 import { createChannelReplyPipeline } from "openclaw/plugin-sdk/channel-reply-pipeline";
 import { resolveChannelStreamingBlockEnabled } from "openclaw/plugin-sdk/channel-streaming";
 import {
+  resolveCommandAuthorization,
   resolveCommandAuthorizedFromAuthorizers,
   resolveNativeCommandSessionTargets,
 } from "openclaw/plugin-sdk/command-auth-native";
@@ -1056,6 +1057,28 @@ async function dispatchDiscordCommandInteraction(params: {
     const messageThreadId = !isDirectMessage && isThreadChannel ? channelId : undefined;
     const pluginThreadParentId = !isDirectMessage && isThreadChannel ? threadParentId : undefined;
     const { effectiveRoute } = await getNativeRouteState();
+    const pluginFrom = isDirectMessage
+      ? `discord:${user.id}`
+      : isGroupDm
+        ? `discord:group:${channelId}`
+        : `discord:channel:${channelId}`;
+    const pluginOwnerAuth = resolveCommandAuthorization({
+      ctx: {
+        Provider: "discord",
+        Surface: "discord",
+        OriginatingChannel: "discord",
+        AccountId: accountId,
+        ChatType: isDirectMessage ? "direct" : isGroupDm ? "group" : "channel",
+        From: pluginFrom,
+        To: `slash:${user.id}`,
+        SenderId: sender.id,
+        SenderUsername: user.username,
+        SenderTag: sender.tag,
+        CommandAuthorized: commandAuthorized,
+      },
+      cfg,
+      commandAuthorized,
+    });
     const pluginReply = await executePluginCommandImpl({
       command: pluginMatch.command,
       args: pluginMatch.args,
@@ -1063,14 +1086,11 @@ async function dispatchDiscordCommandInteraction(params: {
       channel: "discord",
       channelId,
       isAuthorizedSender: commandAuthorized,
+      senderIsOwner: pluginOwnerAuth.senderIsOwner,
       sessionKey: effectiveRoute.sessionKey,
       commandBody: prompt,
       config: cfg,
-      from: isDirectMessage
-        ? `discord:${user.id}`
-        : isGroupDm
-          ? `discord:group:${channelId}`
-          : `discord:channel:${channelId}`,
+      from: pluginFrom,
       to: `slash:${user.id}`,
       accountId,
       messageThreadId,

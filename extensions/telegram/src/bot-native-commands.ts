@@ -116,6 +116,7 @@ type TelegramCommandAuthResult = {
   groupConfig?: TelegramGroupConfig | TelegramDirectConfig;
   topicConfig?: TelegramTopicConfig;
   commandAuthorized: boolean;
+  senderIsOwner: boolean;
 };
 
 let telegramNativeCommandDeliveryRuntimePromise:
@@ -509,6 +510,23 @@ async function resolveTelegramCommandAuth(params: {
     return await rejectNotAuthorized();
   }
 
+  const ownerAuth = resolveCommandAuthorization({
+    ctx: {
+      Provider: "telegram",
+      Surface: "telegram",
+      OriginatingChannel: "telegram",
+      AccountId: accountId,
+      ChatType: isGroup ? "group" : "direct",
+      From: isGroup ? buildTelegramGroupFrom(chatId, resolvedThreadId) : `telegram:${chatId}`,
+      To: `telegram:${chatId}`,
+      SenderId: senderId || undefined,
+      SenderUsername: senderUsername || undefined,
+      CommandAuthorized: commandAuthorized,
+    },
+    cfg,
+    commandAuthorized,
+  });
+
   return {
     chatId,
     isGroup,
@@ -519,6 +537,7 @@ async function resolveTelegramCommandAuth(params: {
     groupConfig,
     topicConfig,
     commandAuthorized,
+    senderIsOwner: ownerAuth.senderIsOwner,
   };
 }
 
@@ -1115,7 +1134,8 @@ export const registerTelegramNativeCommands = ({
         if (!auth) {
           return;
         }
-        const { senderId, commandAuthorized, isGroup, isForum, resolvedThreadId } = auth;
+        const { senderId, commandAuthorized, senderIsOwner, isGroup, isForum, resolvedThreadId } =
+          auth;
         const runtimeContext = await resolveCommandRuntimeContext({
           msg,
           runtimeCfg,
@@ -1177,6 +1197,7 @@ export const registerTelegramNativeCommands = ({
           senderId,
           channel: "telegram",
           isAuthorizedSender: commandAuthorized,
+          senderIsOwner,
           sessionKey: route.sessionKey,
           commandBody,
           config: runtimeCfg,

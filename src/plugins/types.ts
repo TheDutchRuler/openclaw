@@ -1850,6 +1850,12 @@ export type PluginCommandContext = {
   channelId?: ChannelId;
   /** Whether the sender is on the allowlist */
   isAuthorizedSender: boolean;
+  /**
+   * Whether the sender matches owner identity (`commands.ownerAllowFrom` /
+   * channel owner metadata) or holds internal `operator.admin`.
+   * Messaging callers should treat missing/false as non-owner.
+   */
+  senderIsOwner?: boolean;
   /** Gateway client scopes for internal control-plane callers */
   gatewayClientScopes?: string[];
   /** Stable host session key for the active conversation when available. */
