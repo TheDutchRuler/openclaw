@@ -274,14 +274,21 @@ function parseGroup(raw: string | undefined): ArmGroup | null {
   return null;
 }
 
-function requiresAdminToMutatePhoneControl(
-  channel: string,
-  gatewayClientScopes?: readonly string[],
-): boolean {
-  if (Array.isArray(gatewayClientScopes)) {
-    return !gatewayClientScopes.includes(PHONE_ADMIN_SCOPE);
+function denyNonOwnerPhoneMutation(params: {
+  senderIsOwner?: boolean;
+  gatewayClientScopes?: readonly string[];
+  action: "arm" | "disarm";
+}): string | null {
+  if (Array.isArray(params.gatewayClientScopes)) {
+    if (!params.gatewayClientScopes.includes(PHONE_ADMIN_SCOPE)) {
+      return `⚠️ /phone ${params.action} requires operator.admin.`;
+    }
+    return null;
   }
-  return channel === "webchat";
+  if (params.senderIsOwner !== true) {
+    return `⚠️ /phone ${params.action} is owner-only.`;
+  }
+  return null;
 }
 
 function formatStatus(state: ArmStateFile | null): string {
@@ -374,10 +381,13 @@ export default definePluginEntry({
         }
 
         if (action === "disarm") {
-          if (requiresAdminToMutatePhoneControl(ctx.channel, ctx.gatewayClientScopes)) {
-            return {
-              text: "⚠️ /phone disarm requires operator.admin.",
-            };
+          const denied = denyNonOwnerPhoneMutation({
+            senderIsOwner: ctx.senderIsOwner,
+            gatewayClientScopes: ctx.gatewayClientScopes,
+            action: "disarm",
+          });
+          if (denied) {
+            return { text: denied };
           }
           const res = await disarmNow({
             api,
@@ -396,10 +406,13 @@ export default definePluginEntry({
         }
 
         if (action === "arm") {
-          if (requiresAdminToMutatePhoneControl(ctx.channel, ctx.gatewayClientScopes)) {
-            return {
-              text: "⚠️ /phone arm requires operator.admin.",
-            };
+          const denied = denyNonOwnerPhoneMutation({
+            senderIsOwner: ctx.senderIsOwner,
+            gatewayClientScopes: ctx.gatewayClientScopes,
+            action: "arm",
+          });
+          if (denied) {
+            return { text: denied };
           }
           const group = parseGroup(tokens[1]);
           if (!group) {

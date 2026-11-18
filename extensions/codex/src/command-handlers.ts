@@ -116,6 +116,22 @@ type ParsedComputerUseArgs = {
   help?: boolean;
 };
 
+function denyNonOwnerCodexMutation(
+  ctx: PluginCommandContext,
+  label: string,
+): PluginCommandResult | null {
+  if (Array.isArray(ctx.gatewayClientScopes)) {
+    if (!ctx.gatewayClientScopes.includes("operator.admin")) {
+      return { text: `⚠️ ${label} requires operator.admin for gateway clients.` };
+    }
+    return null;
+  }
+  if (ctx.senderIsOwner !== true) {
+    return { text: `⚠️ ${label} is owner-only.` };
+  }
+  return null;
+}
+
 export async function handleCodexSubcommand(
   ctx: PluginCommandContext,
   options: { pluginConfig?: unknown; deps?: Partial<CodexCommandDeps> },
@@ -140,9 +156,17 @@ export async function handleCodexSubcommand(
     return { text: await buildThreads(deps, options.pluginConfig, rest.join(" ")) };
   }
   if (normalized === "resume") {
+    const denied = denyNonOwnerCodexMutation(ctx, "/codex resume");
+    if (denied) {
+      return denied;
+    }
     return { text: await resumeThread(deps, ctx, options.pluginConfig, rest[0]) };
   }
   if (normalized === "bind") {
+    const denied = denyNonOwnerCodexMutation(ctx, "/codex bind");
+    if (denied) {
+      return denied;
+    }
     return await bindConversation(deps, ctx, options.pluginConfig, rest);
   }
   if (normalized === "detach" || normalized === "unbind") {
@@ -164,6 +188,10 @@ export async function handleCodexSubcommand(
     return { text: await setConversationFastMode(deps, ctx, options.pluginConfig, rest[0]) };
   }
   if (normalized === "permissions") {
+    const denied = denyNonOwnerCodexMutation(ctx, "/codex permissions");
+    if (denied) {
+      return denied;
+    }
     return { text: await setConversationPermissions(deps, ctx, options.pluginConfig, rest[0]) };
   }
   if (normalized === "compact") {
@@ -189,6 +217,13 @@ export async function handleCodexSubcommand(
     };
   }
   if (normalized === "computer-use" || normalized === "computeruse") {
+    const parsedComputerUse = parseComputerUseArgs(rest);
+    if (parsedComputerUse.action === "install" || parsedComputerUse.hasOverrides) {
+      const denied = denyNonOwnerCodexMutation(ctx, "/codex computer-use install");
+      if (denied) {
+        return denied;
+      }
+    }
     return {
       text: await handleComputerUseCommand(deps, options.pluginConfig, rest),
     };

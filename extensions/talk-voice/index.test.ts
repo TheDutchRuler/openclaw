@@ -35,12 +35,14 @@ function createCommandContext(
   args: string,
   channel: string = "discord",
   gatewayClientScopes?: string[],
+  senderIsOwner?: boolean,
 ) {
   return {
     args,
     channel,
     channelId: channel,
     isAuthorizedSender: true,
+    senderIsOwner,
     gatewayClientScopes,
     commandBody: args ? `/voice ${args}` : "/voice",
     config: {},
@@ -51,7 +53,11 @@ function createCommandContext(
 }
 
 describe("talk-voice plugin", () => {
-  function createElevenlabsVoiceSetHarness(channel = "webchat", scopes?: string[]) {
+  function createElevenlabsVoiceSetHarness(
+    channel = "webchat",
+    scopes?: string[],
+    senderIsOwner?: boolean,
+  ) {
     const { command, runtime } = createHarness({
       talk: {
         provider: "elevenlabs",
@@ -65,7 +71,8 @@ describe("talk-voice plugin", () => {
     vi.mocked(runtime.tts.listVoices).mockResolvedValue([{ id: "voice-a", name: "Claudia" }]);
     return {
       runtime,
-      run: async () => await command.handler(createCommandContext("set Claudia", channel, scopes)),
+      run: async () =>
+        await command.handler(createCommandContext("set Claudia", channel, scopes, senderIsOwner)),
     };
   }
 
@@ -263,12 +270,20 @@ describe("talk-voice plugin", () => {
     const { runtime, run } = createElevenlabsVoiceSetHarness();
     const result = await run();
 
-    expect(result.text).toContain("requires operator.admin");
+    expect(result.text).toContain("owner-only");
     expect(runtime.config.replaceConfigFile).not.toHaveBeenCalled();
   });
 
-  it("allows /voice set from non-gateway channels without operator.admin", async () => {
-    const { runtime, run } = createElevenlabsVoiceSetHarness("telegram");
+  it("rejects /voice set from non-owner messaging channels", async () => {
+    const { runtime, run } = createElevenlabsVoiceSetHarness("telegram", undefined, false);
+    const result = await run();
+
+    expect(result.text).toContain("owner-only");
+    expect(runtime.config.replaceConfigFile).not.toHaveBeenCalled();
+  });
+
+  it("allows /voice set from owner messaging channels without gateway scopes", async () => {
+    const { runtime, run } = createElevenlabsVoiceSetHarness("telegram", undefined, true);
     const result = await run();
 
     expect(runtime.config.replaceConfigFile).toHaveBeenCalled();

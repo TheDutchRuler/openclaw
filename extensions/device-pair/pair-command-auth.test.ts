@@ -2,15 +2,29 @@ import { describe, expect, it } from "vitest";
 import { resolvePairingCommandAuthState } from "./pair-command-auth.js";
 
 describe("device-pair pairing command auth", () => {
-  it("treats non-gateway channels as external approvals", () => {
+  it("requires owner identity for non-gateway messaging channels", () => {
     expect(
       resolvePairingCommandAuthState({
         channel: "telegram",
         gatewayClientScopes: undefined,
+        senderIsOwner: false,
       }),
     ).toEqual({
       isInternalGatewayCaller: false,
       isMissingInternalPairingPrivilege: false,
+      isMissingOwnerPrivilege: true,
+      approvalCallerScopes: undefined,
+    });
+    expect(
+      resolvePairingCommandAuthState({
+        channel: "telegram",
+        gatewayClientScopes: undefined,
+        senderIsOwner: true,
+      }),
+    ).toEqual({
+      isInternalGatewayCaller: false,
+      isMissingInternalPairingPrivilege: false,
+      isMissingOwnerPrivilege: false,
       approvalCallerScopes: undefined,
     });
   });
@@ -24,6 +38,7 @@ describe("device-pair pairing command auth", () => {
     ).toEqual({
       isInternalGatewayCaller: true,
       isMissingInternalPairingPrivilege: true,
+      isMissingOwnerPrivilege: false,
       approvalCallerScopes: [],
     });
   });
@@ -37,6 +52,7 @@ describe("device-pair pairing command auth", () => {
     ).toEqual({
       isInternalGatewayCaller: true,
       isMissingInternalPairingPrivilege: false,
+      isMissingOwnerPrivilege: false,
       approvalCallerScopes: ["operator.write", "operator.pairing"],
     });
     expect(
@@ -47,6 +63,7 @@ describe("device-pair pairing command auth", () => {
     ).toEqual({
       isInternalGatewayCaller: true,
       isMissingInternalPairingPrivilege: false,
+      isMissingOwnerPrivilege: false,
       approvalCallerScopes: ["operator.admin"],
     });
   });

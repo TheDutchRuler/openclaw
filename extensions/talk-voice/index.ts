@@ -107,14 +107,21 @@ function asProviderBaseUrl(value: unknown): string | undefined {
 
 const TALK_ADMIN_SCOPE = "operator.admin";
 
-function requiresAdminToSetVoice(
-  channel: string,
-  gatewayClientScopes?: readonly string[],
-): boolean {
-  if (Array.isArray(gatewayClientScopes)) {
-    return !gatewayClientScopes.includes(TALK_ADMIN_SCOPE);
+function denyNonOwnerVoiceMutation(params: {
+  senderIsOwner?: boolean;
+  gatewayClientScopes?: readonly string[];
+  commandLabel: string;
+}): string | null {
+  if (Array.isArray(params.gatewayClientScopes)) {
+    if (!params.gatewayClientScopes.includes(TALK_ADMIN_SCOPE)) {
+      return `⚠️ ${params.commandLabel} set requires operator.admin.`;
+    }
+    return null;
   }
-  return channel === "webchat";
+  if (params.senderIsOwner !== true) {
+    return `⚠️ ${params.commandLabel} set is owner-only.`;
+  }
+  return null;
 }
 
 export default definePluginEntry({
@@ -182,9 +189,15 @@ export default definePluginEntry({
 
         if (action === "set") {
           // Gateway callers can override messageChannel, so scope presence is
-          // the reliable signal for internal admin-only mutations.
-          if (requiresAdminToSetVoice(ctx.channel, ctx.gatewayClientScopes)) {
-            return { text: `⚠️ ${commandLabel} set requires operator.admin.` };
+          // the reliable signal for internal admin-only mutations. Messaging
+          // callers without scopes must be owners.
+          const denied = denyNonOwnerVoiceMutation({
+            senderIsOwner: ctx.senderIsOwner,
+            gatewayClientScopes: ctx.gatewayClientScopes,
+            commandLabel,
+          });
+          if (denied) {
+            return { text: denied };
           }
 
           const query = tokens.slice(1).join(" ").trim();

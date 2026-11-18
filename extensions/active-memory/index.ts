@@ -2376,23 +2376,33 @@ export default definePluginEntry({
               text: `Active Memory: ${isActiveMemoryGloballyEnabled(currentConfig) ? "on" : "off"} globally.`,
             };
           }
-          if (action === "on" || action === "enable" || action === "enabled") {
-            const nextConfig = updateActiveMemoryGlobalEnabledInConfig(currentConfig, true);
+          if (
+            action === "on" ||
+            action === "enable" ||
+            action === "enabled" ||
+            action === "off" ||
+            action === "disable" ||
+            action === "disabled"
+          ) {
+            if (Array.isArray(ctx.gatewayClientScopes)) {
+              if (!ctx.gatewayClientScopes.includes("operator.admin")) {
+                return {
+                  text: "⚠️ /active-memory --global requires operator.admin for gateway clients.",
+                };
+              }
+            } else if (ctx.senderIsOwner !== true) {
+              return { text: "⚠️ /active-memory --global is owner-only." };
+            }
+            const enabled = action === "on" || action === "enable" || action === "enabled";
+            const nextConfig = updateActiveMemoryGlobalEnabledInConfig(currentConfig, enabled);
             await api.runtime.config.replaceConfigFile({
               nextConfig,
               afterWrite: { mode: "auto" },
             });
             refreshLiveConfigFromRuntime();
-            return { text: "Active Memory: on globally." };
-          }
-          if (action === "off" || action === "disable" || action === "disabled") {
-            const nextConfig = updateActiveMemoryGlobalEnabledInConfig(currentConfig, false);
-            await api.runtime.config.replaceConfigFile({
-              nextConfig,
-              afterWrite: { mode: "auto" },
-            });
-            refreshLiveConfigFromRuntime();
-            return { text: "Active Memory: off globally." };
+            return {
+              text: `Active Memory: ${enabled ? "on" : "off"} globally.`,
+            };
           }
         }
         const sessionKey = resolveCommandSessionKey({

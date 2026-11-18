@@ -59,11 +59,12 @@ function createHarness(initialConfig: OpenClawConfig = {}) {
 
 function createCommandContext(
   args?: string,
-  overrides?: Partial<Pick<PluginCommandContext, "gatewayClientScopes">>,
+  overrides?: Partial<Pick<PluginCommandContext, "gatewayClientScopes" | "senderIsOwner">>,
 ): PluginCommandContext {
   return {
     channel: "webchat",
     isAuthorizedSender: true,
+    senderIsOwner: overrides?.senderIsOwner,
     commandBody: args ? `/dreaming ${args}` : "/dreaming",
     args,
     config: {},
@@ -114,7 +115,11 @@ describe("memory-core /dreaming command", () => {
       },
     });
 
-    const result = await command.handler(createCommandContext("off"));
+    const result = await command.handler(
+      createCommandContext("off", {
+        senderIsOwner: true,
+      }),
+    );
 
     expect(runtime.config.replaceConfigFile).toHaveBeenCalledTimes(1);
     expect(resolveStoredDreaming(getRuntimeConfig())).toMatchObject({
@@ -122,6 +127,19 @@ describe("memory-core /dreaming command", () => {
       frequency: "0 */6 * * *",
     });
     expect(result.text).toContain("Dreaming disabled.");
+  });
+
+  it("blocks non-owner messaging callers from persisting dreaming config", async () => {
+    const { command, runtime } = createHarness();
+
+    const result = await command.handler(
+      createCommandContext("off", {
+        senderIsOwner: false,
+      }),
+    );
+
+    expect(result.text).toContain("owner-only");
+    expect(runtime.config.replaceConfigFile).not.toHaveBeenCalled();
   });
 
   it("blocks unscoped gateway callers from persisting dreaming config", async () => {

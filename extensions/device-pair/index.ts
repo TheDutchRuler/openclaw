@@ -32,6 +32,7 @@ import {
   selectPendingApprovalRequest,
 } from "./pair-command-approve.js";
 import {
+  buildMissingPairingOwnerReply,
   buildMissingPairingScopeReply,
   resolvePairingCommandAuthState,
 } from "./pair-command-auth.js";
@@ -560,6 +561,7 @@ export default definePluginEntry({
         const authState = resolvePairingCommandAuthState({
           channel: ctx.channel,
           gatewayClientScopes,
+          senderIsOwner: ctx.senderIsOwner,
         });
         api.logger.info?.(
           `device-pair: /pair invoked channel=${ctx.channel} sender=${ctx.senderId ?? "unknown"} action=${
@@ -582,6 +584,9 @@ export default definePluginEntry({
         }
 
         if (action === "approve") {
+          if (authState.isMissingOwnerPrivilege) {
+            return buildMissingPairingOwnerReply();
+          }
           if (authState.isMissingInternalPairingPrivilege) {
             return buildMissingPairingScopeReply();
           }
@@ -604,6 +609,9 @@ export default definePluginEntry({
         }
 
         if (action === "cleanup" || action === "clear" || action === "revoke") {
+          if (authState.isMissingOwnerPrivilege) {
+            return buildMissingPairingOwnerReply();
+          }
           if (authState.isMissingInternalPairingPrivilege) {
             return buildMissingPairingScopeReply();
           }
@@ -619,6 +627,9 @@ export default definePluginEntry({
         const authLabelResult = resolveAuthLabel(api.config);
         if (authLabelResult.error) {
           return { text: `Error: ${authLabelResult.error}` };
+        }
+        if (issuesPairSetupCode(action) && authState.isMissingOwnerPrivilege) {
+          return buildMissingPairingOwnerReply();
         }
         if (issuesPairSetupCode(action) && authState.isMissingInternalPairingPrivilege) {
           return buildMissingPairingScopeReply();

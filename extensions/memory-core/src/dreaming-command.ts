@@ -76,8 +76,20 @@ function formatUsage(includeStatus: string): string {
   ].join("\n");
 }
 
-function requiresAdminToMutateDreaming(gatewayClientScopes?: readonly string[]): boolean {
-  return Array.isArray(gatewayClientScopes) && !gatewayClientScopes.includes("operator.admin");
+function denyNonOwnerDreamingMutation(params: {
+  senderIsOwner?: boolean;
+  gatewayClientScopes?: readonly string[];
+}): string | null {
+  if (Array.isArray(params.gatewayClientScopes)) {
+    if (!params.gatewayClientScopes.includes("operator.admin")) {
+      return "⚠️ /dreaming on|off requires operator.admin for gateway clients.";
+    }
+    return null;
+  }
+  if (params.senderIsOwner !== true) {
+    return "⚠️ /dreaming on|off is owner-only.";
+  }
+  return null;
 }
 
 export function registerDreamingCommand(api: OpenClawPluginApi): void {
@@ -107,8 +119,12 @@ export function registerDreamingCommand(api: OpenClawPluginApi): void {
       }
 
       if (firstToken === "on" || firstToken === "off") {
-        if (requiresAdminToMutateDreaming(ctx.gatewayClientScopes)) {
-          return { text: "⚠️ /dreaming on|off requires operator.admin for gateway clients." };
+        const denied = denyNonOwnerDreamingMutation({
+          senderIsOwner: ctx.senderIsOwner,
+          gatewayClientScopes: ctx.gatewayClientScopes,
+        });
+        if (denied) {
+          return { text: denied };
         }
         const enabled = firstToken === "on";
         const nextConfig = updateDreamingEnabledInConfig(currentConfig, enabled);
